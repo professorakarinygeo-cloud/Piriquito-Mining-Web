@@ -701,6 +701,11 @@ class LuckyHashMiner {
     this.accepted = 0; this.rejected = 0;
     this.startTime = 0; this.totalHashes = 0;
     this.hashWindow = [];
+    this.paused = false;
+    this.sleeping = false;
+    this.elapsedSeconds = 0;
+    this._restoredOnce = false;
+    this._saveTmr = null;
 
     this._miningActive = false;
     this._jobChanged   = false;
@@ -754,9 +759,72 @@ class LuckyHashMiner {
     }
   }
 
+
+  // Local counters, never reusable mining work.
+  _saveProgress() {
+    try {
+      const elapsed = this.elapsedSeconds + (this.running ? Math.floor((Date.now() - this.startTime) / 1000) : 0);
+      const record = {v:1, address:(this._ui?.settings?.address || '').trim(), hashes:this.totalHashes, accepted:this.accepted, rejected:this.rejected, seconds:elapsed};
+      const raw = JSON.stringify(record);
+      sessionStorage.setItem('piri_mining_checkpoint', raw);
+      localStorage.setItem('piri_mining_checkpoint', raw);
+    } catch {}
+  }
+
+  _restoreProgress(address) {
+    if (this._restoredOnce) return;
+    this._restoredOnce = true;
+    try {
+      const raw = sessionStorage.getItem('piri_mining_checkpoint') || localStorage.getItem('piri_mining_checkpoint');
+      if (!raw) return;
+      const x = JSON.parse(raw);
+      if (x.v !== 1 || x.address !== address) return;
+      if (![x.hashes,x.accepted,x.rejected,x.seconds].every(n => Number.isFinite(n) && n >= 0)) return;
+      this.totalHashes = x.hashes;
+      this.accepted = x.accepted;
+      this.rejected = x.rejected;
+      this.elapsedSeconds = x.seconds;
+      this._syncTotals();
+      this.log('💾 Histórico recuperado. Hashes antigos não são reutilizados.', 'success');
+    } catch {}
+  }
+
+  _syncTotals() {
+    if (!this._ui) return;
+    this._ui.accepted = this.accepted;
+    this._ui.rejected = this.rejected;
+    this._ui.totalGH = (this.totalHashes / 1e9).toFixed(3);
+    this._ui.uptime = fmtUptime(this.elapsedSeconds + (this.running ? Math.floor((Date.now() - this.startTime) / 1000) : 0));
+    this._ui.paused = this.paused;
+    this._ui.sleeping = this.sleeping;
+  }
+
+  pause(sleep = false) {
+    if (!this.running) {
+      if (this.paused && sleep) { this.sleeping = true; this._syncTotals(); }
+      return;
+    }
+    this.stop(true);
+    this.paused = true;
+    this.sleeping = sleep;
+    this._syncTotals();
+    this._setStatus('', sleep ? 'Dormindo 🌙' : 'Pausado ⏸️');
+    this.log(sleep ? '🌙 Dormindo: mineração pausada.' : '⏸️ Mineração pausada.', 'info');
+    this._saveProgress();
+  }
+
+  async resume() {
+    if (this.running || !this.paused) return;
+    this.sleeping = false;
+    this.paused = false;
+    this._syncTotals();
+    await this.start();
+  }
+
   // ── Start ─────────────────────────────────────────────────────
 
   async start() {
+    if (this.running) return;
     const s      = this._ui?.settings || {};
     const url    = s.proxyUrl  || document.getElementById('proxy-url').value.trim();
     const addr   = s.address   || document.getElementById('btc-address').value.trim();
@@ -764,6 +832,9 @@ class LuckyHashMiner {
 
     if (!addr) { this.log('❌ Please enter your BTC address', 'error'); return; }
     if (!url)  { this.log('❌ Please enter the proxy WebSocket URL', 'error'); return; }
+    this._restoreProgress(addr);
+    this.paused = false;
+    this.sleeping = false;
 
     // Respect saved engine preference; default GPU if available
     const pref = localStorage.getItem('lh_engine_pref') || (navigator.gpu ? 'gpu' : 'cpu');
@@ -794,17 +865,12 @@ class LuckyHashMiner {
     this.running     = true;
     this._authorized = false;
     this.startTime   = Date.now();
-    this.accepted    = this.rejected = 0;
-    this.totalHashes = 0;
-    this.hashWindow  = [];
+    this.hashWindow  = []; // preserve accumulated counters
     this._en2Counter = 0;
 
     if (this._ui) {
       this._ui.running  = true;
-      this._ui.accepted = 0;
-      this._ui.rejected = 0;
-      this._ui.uptime   = '00:00:00';
-      this._ui.totalGH  = '0';
+      this._syncTotals();
       this._ui.hashrate = '0 H/s';
       this._ui.bestHash = '—';
       this._ui.bestBlockHash      = '—';
@@ -837,11 +903,13 @@ class LuckyHashMiner {
     this._uptimeTmr = setInterval(() => {
       const sec = Math.floor((Date.now() - this.startTime) / 1000);
       if (this._ui) {
-        this._ui.uptime = fmtUptime(sec);
+        this._ui.uptime = fmtUptime(this.elapsedSeconds + sec);
         if (this._durationLimit > 0)
           this._ui.remainingTime = fmtUptime(Math.max(0, this._durationLimit - sec));
       }
     }, 1000);
+    clearInterval(this._saveTmr);
+    this._saveTmr = setInterval(() => this._saveProgress(), 5000);
 
     this._chartTmr = setInterval(() => {
       const hs = this._calcHS();
@@ -924,20 +992,26 @@ class LuckyHashMiner {
 
   // ── Stop ──────────────────────────────────────────────────────
 
-  stop() {
+  stop(keepHistory = false) {
+    if (this.running) this.elapsedSeconds += Math.floor((Date.now() - this.startTime) / 1000);
     this.running = false;
+    this.paused = false;
+    this.sleeping = false;
     this._miningActive = false;
     this.stratum?.close(); this.stratum = null;
     clearInterval(this._uptimeTmr); this._uptimeTmr = null;
     clearInterval(this._chartTmr);  this._chartTmr  = null;
     clearTimeout(this._durationTmr); this._durationTmr = null;
+    clearInterval(this._saveTmr); this._saveTmr = null;
     this._durationLimit = 0;
     if (this.engine === 'gpu') this.gpu.destroy();
     else if (this.engine === 'cpu') this.cpu.destroy();
     this.engine = null; this.currentJob = null;
     this._setStatus('', 'Disconnected');
-    if (this._ui) { this._ui.running = false; this._ui.remainingTime = ''; }
-    this.log('⏹️ Mining stopped.', 'warn');
+    if (this._ui) { this._ui.running = false; this._ui.remainingTime = ''; this._ui.hashrate = '0 H/s'; }
+    this._syncTotals();
+    this._saveProgress();
+    if (!keepHistory) this.log('⏹️ Mineração parada. Histórico preservado.', 'warn');
   }
 
   // ── WebSocket events ──────────────────────────────────────────
@@ -1011,10 +1085,12 @@ class LuckyHashMiner {
       if (msg.result === true) {
         this.accepted++;
         if (this._ui) this._ui.accepted = this.accepted;
+        this._saveProgress();
         this.log(`🏆 Share ACCEPTED (job ${jobId})`, 'success');
       } else {
         this.rejected++;
         if (this._ui) this._ui.rejected = this.rejected;
+        this._saveProgress();
         const reason = msg.error?.[1] ?? 'unknown';
         this.log(`❌ Share rejected: ${reason}`, 'error');
       }
@@ -1145,6 +1221,7 @@ class LuckyHashMiner {
         continue;
       }
 
+      if (!this.running) break;
       this.totalHashes += hashes;
       if (hashes) this.hashWindow.push({ t: Date.now(), count: hashes });
 
