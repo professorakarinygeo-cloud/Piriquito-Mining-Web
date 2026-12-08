@@ -255,6 +255,27 @@
       <!-- ── Right column ───────────────────────────────────── -->
       <div class="col-12 col-lg-8">
 
+        <section class="card lh-card mb-3" aria-label="Painel Piriquito ao vivo">
+          <div class="card-header lh-card-header fw-semibold">🐦 Piriquito Mining AI — painel ao vivo</div>
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-6">Hashes por segundo<br><strong x-text="hashrate"></strong></div>
+              <div class="col-6">Total de bilhões de hashes<br><strong x-text="totalGH"></strong></div>
+              <div class="col-6">Trabalhos aceitos<br><strong x-text="accepted"></strong></div>
+              <div class="col-6">Tempo ativo<br><strong x-text="uptime"></strong></div>
+              <div class="col-6">Conexão<br><strong x-text="statusText"></strong></div>
+              <div class="col-6">Tempo restante da sessão<br><strong x-text="remainingTime || '—'"></strong></div>
+            </div>
+            <hr>
+            <label for="piri-goal" class="form-label">Meta desejada (satoshis)</label>
+            <input id="piri-goal" class="form-control" type="number" min="1" max="2100000000000000" step="1" x-model.number="piriGoal">
+            <div class="mt-3">BTC minerado confirmado: <strong>Não verificado</strong></div>
+            <div>Progresso financeiro: <strong>Indisponível</strong></div>
+            <progress class="w-100 mt-2" aria-label="Progresso financeiro desconhecido"></progress>
+            <div>Tempo estimado até a meta: <strong>Indeterminado</strong></div>
+            <p class="small text-muted mt-2 mb-0">A mineração solo não acumula BTC por hash ou share. Este motor não fornece dados de pagamentos confirmados; a meta é apenas uma referência pessoal. Não há previsão confiável de recompensa.</p>
+          </div>
+        </section>
         <!-- Hashrate chart card -->
         <div class="card lh-card mb-3">
           <div class="card-header lh-card-header d-flex align-items-center justify-content-between">
@@ -475,6 +496,7 @@ function appData() {
   const cores  = navigator.hardwareConcurrency || 4;
 
   return {
+    piriGoal:     100,
     running:      false,
     statusClass:  '',
     statusText:   'Disconnected',
