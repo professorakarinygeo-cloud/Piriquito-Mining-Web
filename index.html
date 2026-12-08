@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Piriquito Mining AI — Braiins</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{background:#14121e;color:#faf8ff;font:16px system-ui,-apple-system,sans-serif;margin:0;padding:20px}
+main{max-width:540px;margin:18px auto;background:#231e34;border:1px solid #3d3455;border-radius:22px;padding:22px;box-shadow:0 12px 40px #0004}
+h1{font-size:1.6rem;margin:0 0 6px}h2{font-size:1.3rem;margin:8px 0}.sub,small{color:#c9bfda}
+select,input[type=number]{width:100%;border-radius:10px;border:1px solid #675985;color:#fff;background:#302942;padding:12px;font:inherit}
+label{display:block;margin:16px 0 8px}.notice{background:#3d3243;border-left:4px solid #ffba57;border-radius:10px;padding:14px;margin:18px 0;line-height:1.45}
+button{padding:12px 16px;background:#7954ed;color:#fff;border:0;border-radius:10px;font:inherit;cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}.buttons{display:flex;gap:10px}.buttons button{flex:1}
+.row{display:flex;justify-content:space-between;border-bottom:1px solid #403651;padding:12px 0;gap:10px}.row strong{font-variant-numeric:tabular-nums}
+#status{background:#302942;padding:12px;border-radius:10px;min-height:3rem;overflow-wrap:anywhere}.goal{font-size:1.5rem;font-weight:800;color:#ffc35a}
+a{color:#b9a6ff}footer{font-size:.87rem;color:#c7bdd6;margin-top:22px;line-height:1.5}
+</style></head>
+<body><main>
+<h1>🐦 ₿ Piriquito Mining AI</h1>
+<p class="sub">Teste local de SHA-256 • iPhone Safari • GitHub Pages</p>
+<label for="goal">Meta desejada</label>
+<select id="goal"><option value="1">1 satoshi</option><option value="100" selected>100 satoshis</option><option value="1000">1.000 satoshis</option><option value="100000">100.000 satoshis</option><option value="100000000">1 BTC</option><option value="custom">Outro valor</option></select>
+<input id="custom" hidden type="number" min="1" max="2100000000000000" value="500" aria-label="Meta personalizada em satoshis">
+<p id="btc" class="goal">0.00000100 BTC</p>
+<div class="notice">⚠️ <b>Aviso:</b> O teste dura no máximo 30 segundos, pode aquecer o iPhone e gastar bateria. <b>GitHub Pages não conecta à Braiins nem gera satoshis.</b> Hashes de teste não são Bitcoin. Sua meta é apenas ilustrativa.</div>
+<label><input type="checkbox" id="consent"> Autorizo voluntariamente o processamento neste dispositivo.</label>
+<div class="buttons"><button id="start" disabled>Iniciar teste local</button><button id="stop" disabled>Parar</button></div>
+<section class="notice" style="border-left-color:#9b80ff"><b>⛏️ Motor externo LuckyHash — mineração solo experimental</b><p>A opção abaixo abre um minerador real de terceiros que usa uma ponte WSS pública até a Helios Pool. Insira somente o endereço <b>público</b> da sua carteira BTC e inicie voluntariamente. Ainda não validamos se essa ponte aceita o nosso site. Nenhum BTC é garantido; mineração solo pelo iPhone tem chance extremamente pequena de encontrar um bloco.</p><p><a href="./luckyhash/index.html" style="display:inline-block;background:#7954ed;color:white;border-radius:10px;padding:12px;text-decoration:none;font-weight:700">Abrir mineração solo com LuckyHash</a></p><small>Créditos: LuckyHash por dungvn3000, Apache-2.0. A Piriquito AI não opera a ponte WebSocket.</small></section><h2>Monitoramento</h2>
+<div class="row"><span>Hashes calculados</span><strong id="hashes">0</strong></div>
+<div class="row"><span>Shares da pool</span><strong id="shares">Não conectado</strong></div>
+<div class="row"><span>Saldo BTC confirmado</span><strong>0 BTC neste teste</strong></div>
+<p id="status" role="status" aria-live="polite">Nenhuma mineração iniciada.</p>
+<footer>O GitHub Pages hospeda apenas HTML/JavaScript. O navegador calcula hashes localmente, mas <b>não envia shares à Braiins</b>. Para verificar mineração realizada por hardware compatível, consulte <a href="https://pool.braiins.com/" target="_blank" rel="noopener">sua conta Braiins</a>. O teste interrompe ao ocultar esta página.</footer>
+</main><script type="module" src="./pages-test.js"></script></body></html>
