@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- Primary SEO -->
+  <title>Piriquito Mining AI • Motor LuckyHash</title>
+  <meta name="description" content="Mine Bitcoin solo directly in your browser using WebGPU compute shaders. No installation needed. Connects via Stratum protocol through luckyhash_proxy. Falls back to CPU workers automatically." />
+  <meta name="keywords" content="bitcoin miner, solo mining, WebGPU, SHA256, browser miner, stratum, luckyhash, GPU mining" />
+  <meta name="author" content="LuckyHash" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://luckyhash.dev/" />
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+  <meta name="theme-color" content="#080c18" />
+
+  <!-- Open Graph -->
+  <meta property="og:type"        content="website" />
+  <meta property="og:url"         content="https://luckyhash.dev/" />
+  <meta property="og:site_name"   content="LuckyHash" />
+  <meta property="og:title"       content="LuckyHash – Solo Bitcoin Miner Powered by WebGPU" />
+  <meta property="og:description" content="Mine Bitcoin solo directly in your browser using WebGPU. No installation. SHA256d compute shaders, Stratum protocol, CPU fallback." />
+  <meta property="og:image"       content="https://luckyhash.dev/og-image.png" />
+  <meta property="og:image:width"  content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:locale"      content="en_US" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card"        content="summary_large_image" />
+  <meta name="twitter:title"       content="LuckyHash – Solo Bitcoin Miner Powered by WebGPU" />
+  <meta name="twitter:description" content="Mine Bitcoin solo directly in your browser using WebGPU. No install needed." />
+  <meta name="twitter:image"       content="https://luckyhash.dev/og-image.png" />
+
+  <!-- Structured Data (JSON-LD) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "LuckyHash",
+    "url": "https://luckyhash.dev/",
+    "description": "Solo Bitcoin miner running in the browser via WebGPU compute shaders and Stratum protocol.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Any",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "featureList": ["WebGPU SHA256d compute shaders", "CPU Web Worker fallback", "Stratum JSON-RPC", "Solo Bitcoin mining"]
+  }
+  </script>
+
+  <!-- Resource hints -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+  <!-- Bootstrap 5 -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+  <!-- Bootstrap Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- Alpine.js -->
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body>
+
+<canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+<!-- Software de terceiros: LuckyHash por dungvn3000, Apache-2.0. Piriquito AI não opera a ponte. -->
+<!-- Visually hidden h1 for SEO / screen readers -->
+<h1 class="visually-hidden">LuckyHash – Solo Bitcoin Miner Powered by WebGPU</h1>
+
+<div id="app" x-data="appData()">
+
+  <!-- ── Navbar ─────────────────────────────────────────────── -->
+  <nav class="navbar navbar-dark lh-navbar px-3 px-md-4">
+    <div class="d-flex align-items-center gap-3">
+      <div class="lh-btc-logo">
+        <i class="bi bi-currency-bitcoin"></i>
+      </div>
+      <div>
+        <div class="lh-brand-name">LuckyHash</div>
+        <div class="lh-brand-tag">WebGPU Solo Miner</div>
+      </div>
+    </div>
+
+    <div class="d-flex align-items-center gap-2">
+      <!-- About link -->
+      <a href="about.html" class="btn btn-sm btn-outline-secondary">
+        <i class="bi bi-info-circle me-1"></i>About
+      </a>
+
+      <!-- Connection status -->
+      <span class="badge lh-status-badge"
+            :class="{
+              'bg-success': statusClass === 'connected' || statusClass === 'mining',
+              'bg-danger':  statusClass === 'error',
+              'bg-secondary': !statusClass
+            }">
+        <span class="lh-dot me-1"
+              :class="{
+                'lh-dot-on':      statusClass === 'connected',
+                'lh-dot-pulse':   statusClass === 'mining',
+                'lh-dot-error':   statusClass === 'error',
+              }">●</span>
+        <span x-text="statusText">Disconnected</span>
+      </span>
+
+      <!-- Engine badge -->
+      <span class="badge lh-engine-badge" :class="engineClass">
+        <i class="bi me-1" :class="engineIcon"></i>
+        <span x-text="engineLabel">WebGPU</span>
+      </span>
+    </div>
+  </nav>
+
+  <!-- ── Main layout ────────────────────────────────────────── -->
+  <div class="container-xl py-4">
+    <div class="row g-3">
+
+      <!-- ── Left column: config ──────────────────────────── -->
+      <div class="col-12 col-lg-4">
+        <div class="card lh-card h-100">
+          <div class="card-header lh-card-header">
+            <i class="bi bi-gear-fill me-2 text-primary"></i>
+            <span class="fw-semibold">Connection Settings</span>
+          </div>
+          <div class="card-body">
+
+            <div class="mb-3">
+              <label class="form-label lh-label" for="proxy-url">Proxy WebSocket URL</label>
+              <input id="proxy-url" type="text" class="form-control lh-input"
+                     placeholder="wss://ws.luckyhash.dev"
+                     x-model.lazy="settings.proxyUrl"
+                     @change="save('lh_proxy_url', settings.proxyUrl)" />
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label lh-label" for="btc-address">BTC Address</label>
+              <input id="btc-address" type="text" class="form-control lh-input font-mono"
+                     placeholder="bc1q…"
+                     x-model.lazy="settings.address"
+                     @change="save('lh_btc_address', settings.address)" />
+              <div class="mt-1" x-show="settings.address.trim().length > 0" x-cloak>
+                <a :href="'https://stats-btc.heliospool.com/users/' + settings.address.trim()"
+                   target="_blank" rel="noopener"
+                   class="lh-footer-link" style="font-size:0.75rem;">
+                  <i class="bi bi-bar-chart-line me-1"></i>Check wallet stats on Helios Pool
+                </a>
+              </div>
+            </div>
+
+            <div class="row g-2 mb-3">
+              <div class="col">
+                <label class="form-label lh-label" for="worker-name">Worker</label>
+                <input id="worker-name" type="text" class="form-control lh-input"
+                       placeholder="luckyhash01"
+                       x-model.lazy="settings.worker"
+                       @change="save('lh_worker_name', settings.worker)" />
+              </div>
+              <div class="col">
+                <label class="form-label lh-label" for="threads">Workgroup</label>
+                <select id="threads" class="form-select lh-input"
+                        x-model="settings.threads"
+                        @change="save('lh_threads', settings.threads)">
+                  <option value="65536" selected>64K (Light)</option>
+                  <option value="131072">128K (Med)</option>
+                  <option value="262144">256K (High)</option>
+                  <option value="524288">512K (Max)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label lh-label" for="batch-size">Batch Size</label>
+              <select id="batch-size" class="form-select lh-input"
+                      x-model="settings.batchSize"
+                      @change="save('lh_batch_size', settings.batchSize)">
+                 <option value="1048576">1M nonces</option>
+                 <option value="4194304">4M nonces</option>
+                 <option value="16777216">16M nonces</option>
+              </select>
+            </div>
+
+            <!-- Mining duration (auto-stop) -->
+            <div class="mb-4">
+              <label class="form-label lh-label" for="mine-duration">Mining Duration</label>
+              <select id="mine-duration" class="form-select lh-input"
+                      x-model="settings.duration"
+                      @change="save('lh_mine_duration', settings.duration)">
+                 <option value="0">Unlimited</option>
+                 <option value="300">5 minutes</option>
+                 <option value="900">15 minutes</option>
+                 <option value="1800">30 minutes</option>
+                 <option value="3600">1 hour</option>
+                 <option value="7200">2 hours</option>
+                 <option value="14400">4 hours</option>
+                 <option value="28800">8 hours</option>
+              </select>
+            </div>
+
+            <!-- Engine switcher -->
+            <div class="mb-3">
+              <label class="form-label lh-label">Mining Engine</label>
+              <div class="btn-group w-100" role="group">
+                <button type="button"
+                        class="btn btn-sm fw-semibold"
+                        :class="engineLabel.startsWith('WebGPU') ? 'btn-warning' : 'btn-outline-warning'"
+                        :disabled="!hasGPU"
+                        @click="window.miner.switchEngine('gpu')">
+                  <i class="bi bi-gpu-card me-1"></i>WebGPU
+                  <span x-show="!hasGPU" class="ms-1" style="font-size:0.7rem;opacity:0.6;">(N/A)</span>
+                </button>
+                <button type="button"
+                        class="btn btn-sm fw-semibold"
+                        :class="engineLabel.startsWith('CPU') ? 'btn-info' : 'btn-outline-info'"
+                        @click="window.miner.switchEngine('cpu')">
+                  <i class="bi bi-cpu-fill me-1"></i>CPU
+                </button>
+              </div>
+            </div>
+
+            <!-- Start / Stop -->
+            <div class="d-grid gap-2">
+              <button class="btn btn-primary btn-lg fw-semibold"
+                      x-show="!running"
+                      @click="$store.miner.start()">
+                <i class="bi bi-play-fill me-2"></i>Start Mining
+              </button>
+              <button class="btn btn-danger btn-lg fw-semibold"
+                      x-show="running"
+                      @click="$store.miner.stop()">
+                <i class="bi bi-stop-fill me-2"></i>Stop Mining
+              </button>
+            </div>
+
+            <!-- Auto-stop countdown -->
+            <div class="text-center mt-2" x-show="running && remainingTime" x-cloak>
+              <small class="text-muted">
+                <i class="bi bi-hourglass-split me-1"></i>Auto-stop in
+                <span class="font-mono" x-text="remainingTime">--:--:--</span>
+              </small>
+            </div>
+
+          </div><!-- card-body -->
+        </div><!-- card -->
+      </div><!-- col -->
+
+      <!-- ── Right column ───────────────────────────────────── -->
+      <div class="col-12 col-lg-8">
+
+        <!-- Hashrate chart card -->
+        <div class="card lh-card mb-3">
+          <div class="card-header lh-card-header d-flex align-items-center justify-content-between">
+            <div>
+              <i class="bi bi-graph-up-arrow me-2 text-warning"></i>
+              <span class="fw-semibold">Hashrate</span>
+            </div>
+            <div class="d-flex align-items-center gap-3">
+              <span class="lh-best-hash-badge" x-show="bestHash !== '—'">
+                <i class="bi bi-trophy-fill me-1"></i><span x-text="bestHash"></span>
+              </span>
+              <span class="lh-hashrate-value font-mono" x-text="hashrate">0 H/s</span>
+            </div>
+          </div>
+          <div class="card-body p-2" style="height:180px; position:relative;">
+            <canvas id="hashrate-chart" style="width:100%;height:100%;"></canvas>
+            <template x-if="!running">
+              <div class="lh-chart-overlay d-flex align-items-center justify-content-center"
+                   id="chart-overlay">
+                <div class="text-center text-muted">
+                  <i class="bi bi-play-circle fs-2 d-block mb-1"></i>
+                  <small>Start mining to see hashrate</small>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- Stats row -->
+        <div class="row g-2 mb-3">
+          <div class="col-6 col-sm-3">
+            <div class="card lh-stat-card text-center">
+              <div class="card-body py-3">
+                <div class="lh-stat-icon text-success mb-1"><i class="bi bi-check-circle-fill fs-4"></i></div>
+                <div class="lh-stat-value font-mono" x-text="accepted">0</div>
+                <div class="lh-stat-label">Accepted</div>
+              </div>
+            </div>
+          </div>
+          <div class="col-6 col-sm-3">
+            <div class="card lh-stat-card text-center">
+              <div class="card-body py-3">
+                <div class="lh-stat-icon text-danger mb-1"><i class="bi bi-x-circle-fill fs-4"></i></div>
+                <div class="lh-stat-value font-mono" x-text="rejected">0</div>
+                <div class="lh-stat-label">Rejected</div>
+              </div>
+            </div>
+          </div>
+          <div class="col-6 col-sm-3">
+            <div class="card lh-stat-card text-center">
+              <div class="card-body py-3">
+                <div class="lh-stat-icon text-info mb-1"><i class="bi bi-clock-fill fs-4"></i></div>
+                <div class="lh-stat-value font-mono" x-text="uptime">00:00:00</div>
+                <div class="lh-stat-label">Uptime</div>
+              </div>
+            </div>
+          </div>
+          <div class="col-6 col-sm-3">
+            <div class="card lh-stat-card text-center">
+              <div class="card-body py-3">
+                <div class="lh-stat-icon text-purple mb-1"><i class="bi bi-lightning-charge-fill fs-4"></i></div>
+                <div class="lh-stat-value font-mono" x-text="totalGH">0</div>
+                <div class="lh-stat-label">Total GH</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Best Block Hash card -->
+        <div class="card lh-card mb-3" x-cloak x-show="bestBlockHash !== '—'">
+          <div class="card-header lh-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div>
+              <i class="bi bi-shield-lock-fill me-2" style="color:#22d3a3;"></i>
+              <span class="fw-semibold">Best Block Hash</span>
+              <span class="badge ms-2" style="background:rgba(34,211,163,0.12);color:#22d3a3;font-size:0.65rem;border:1px solid rgba(34,211,163,0.25);">
+                Most leading zeros this session
+              </span>
+            </div>
+            <span class="text-muted font-mono" style="font-size:0.72rem;" x-text="'nonce: ' + bestBlockHashNonce"></span>
+          </div>
+          <div class="card-body py-2 px-3">
+            <!-- Best Diff badge -->
+            <div class="d-flex align-items-center gap-2 mb-1" x-show="bestBlockHashDiff !== '—'">
+              <span class="lh-diff-label">Best Diff:</span>
+              <span class="lh-diff-value font-mono" x-text="bestBlockHashDiff"></span>
+            </div>
+            <div class="lh-block-hash-display font-mono" x-html="bestBlockHashHtml">&mdash;</div>
+          </div>
+        </div>
+
+        <!-- Pool info + Log row -->
+        <div class="row g-3">
+
+          <!-- Pool info -->
+          <div class="col-12 col-md-5">
+            <div class="card lh-card h-100">
+              <div class="card-header lh-card-header">
+                <i class="bi bi-shield-fill-check me-2 text-info"></i>
+                <span class="fw-semibold">Pool Job</span>
+              </div>
+              <div class="card-body p-0">
+                <table class="table table-sm table-borderless mb-0 lh-pool-table">
+                  <tbody>
+                    <tr>
+                      <td class="lh-pool-key">Job ID</td>
+                      <td class="lh-pool-val font-mono" x-text="pool.jobId">—</td>
+                    </tr>
+                    <tr>
+                      <td class="lh-pool-key">Difficulty</td>
+                      <td class="lh-pool-val font-mono" x-text="pool.difficulty">—</td>
+                    </tr>
+                    <tr>
+                      <td class="lh-pool-key">nBits</td>
+                      <td class="lh-pool-val font-mono" x-text="pool.targetBits">—</td>
+                    </tr>
+                    <tr>
+                      <td class="lh-pool-key">Clean Jobs</td>
+                      <td class="lh-pool-val font-mono" x-text="pool.cleanJobs">—</td>
+                    </tr>
+                    <tr>
+                      <td class="lh-pool-key">ExtraNonce1</td>
+                      <td class="lh-pool-val font-mono text-truncate" style="max-width:120px" x-text="pool.extranonce">—</td>
+                    </tr>
+                    <tr>
+                      <td class="lh-pool-key">EN2 Size</td>
+                      <td class="lh-pool-val font-mono" x-text="pool.en2size">—</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mining Log -->
+          <div class="col-12 col-md-7">
+            <div class="card lh-card h-100">
+              <div class="card-header lh-card-header d-flex align-items-center justify-content-between">
+                <div>
+                  <i class="bi bi-terminal-fill me-2"></i>
+                  <span class="fw-semibold">Mining Log</span>
+                </div>
+                <button class="btn btn-sm btn-outline-secondary lh-clear-btn" @click="logs = []">
+                  <i class="bi bi-trash3"></i>
+                </button>
+              </div>
+              <div class="card-body p-0">
+                <div class="lh-log-box" id="log-container">
+                  <!-- welcome msg when no logs -->
+                  <div class="lh-log-welcome text-muted p-3" x-show="logs.length === 0">
+                    <p class="mb-1">⚡ LuckyHash WebGPU Solo Miner ready.</p>
+                    <p class="mb-0">Configure your BTC address and click <strong>Start Mining</strong>.</p>
+                  </div>
+                  <!-- log entries newest first -->
+                  <template x-for="(entry, i) in logs" :key="entry._id">
+                    <div class="lh-log-entry d-flex gap-2 px-3 py-1">
+                      <span class="lh-log-time text-muted font-mono" x-text="entry.t"></span>
+                      <span class="lh-log-msg font-mono"
+                            :class="{
+                              'text-secondary':     entry.type === 'info',
+                              'text-success':       entry.type === 'success',
+                              'text-warning':       entry.type === 'warn',
+                              'text-danger':        entry.type === 'error',
+                              'text-info':          entry.type === 'share',
+                            }"
+                            x-text="entry.msg"></span>
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div><!-- row -->
+      </div><!-- col-lg-8 -->
+    </div><!-- row -->
+  </div><!-- container -->
+  <!-- Footer -->
+  <footer class="lh-footer text-center py-3 mt-2">
+    <!-- Friend projects -->
+    <div class="d-flex align-items-center justify-content-center gap-2 flex-wrap mb-2">
+      <span class="lh-footer-text" style="font-size:0.72rem;text-transform:uppercase;letter-spacing:.06em;">Friend Projects</span>
+      <a href="https://grin.vn" target="_blank" rel="noopener" class="lh-friend-link">grin.vn</a>
+      <a href="https://sha256.vn"       target="_blank" rel="noopener" class="lh-friend-link">sha256.vn</a>
+      <a href="https://randomx.vn"      target="_blank" rel="noopener" class="lh-friend-link">randomx.vn</a>
+      <a href="https://nanorandom.dev"   target="_blank" rel="noopener" class="lh-friend-link">nanorandom.dev</a>
+      <a href="https://btclottery.dev"  target="_blank" rel="noopener" class="lh-friend-link">btclottery.dev</a>
+    </div>
+    <div class="d-flex align-items-center justify-content-center gap-3 flex-wrap">
+      <a href="https://heliospool.com/" target="_blank" rel="noopener"
+         class="lh-footer-link">
+        <i class="bi bi-hdd-network me-1"></i>Helios Pool
+      </a>
+      <span class="lh-footer-sep">·</span>
+      <a href="https://github.com/dungvn3000/luckyhash" target="_blank" rel="noopener"
+         class="lh-footer-link">
+        <i class="bi bi-github me-1"></i>GitHub
+      </a>
+      <span class="lh-footer-sep">·</span>
+      <span class="lh-footer-text">
+        Developed by <a href="https://tadu.cloud" target="_blank" rel="noopener" class="lh-footer-link">tadu.cloud</a>
+      </span>
+      <span class="lh-footer-sep">·</span>
+      <a href="about.html" class="lh-footer-link">
+        <i class="bi bi-info-circle me-1"></i>About
+      </a>
+    </div>
+  </footer>
+
+</div><!-- #app -->
+
+<script>
+// ── Alpine.js app data ──────────────────────────────────────────
+let _logSeq = 0; // stable unique key for x-for entries
+
+function appData() {
+  // Bug 3 fix: detect GPU at definition time so default badge is correct
+  const hasGPU = !!navigator.gpu;
+  const cores  = navigator.hardwareConcurrency || 4;
+
+  return {
+    running:      false,
+    statusClass:  '',
+    statusText:   'Disconnected',
+    hashrate:     '0 H/s',
+    bestHash:     '—',
+    bestBlockHash:      '—',
+    bestBlockHashNonce: '—',
+    bestBlockHashHtml:  '—',
+    bestBlockHashDiff:  '—',
+    accepted:     0,
+    rejected:     0,
+    uptime:       '00:00:00',
+    remainingTime: '',
+    totalGH:      '0',
+    hasGPU:       hasGPU,
+    engineLabel:  hasGPU ? 'WebGPU' : `CPU ×${cores}`,
+    engineClass:  hasGPU ? 'lh-badge-gpu' : 'lh-badge-cpu',
+    engineIcon:   hasGPU ? 'bi-gpu-card'  : 'bi-cpu-fill',
+    logs:         [],
+
+    pool: {
+      jobId: '—', difficulty: '—', targetBits: '—',
+      cleanJobs: '—', extranonce: '—', en2size: '—',
+    },
+
+    settings: {
+      proxyUrl:  localStorage.getItem('lh_proxy_url')  || 'wss://ws.luckyhash.dev',
+      address:   localStorage.getItem('lh_btc_address')|| '',
+      worker:    localStorage.getItem('lh_worker_name')|| 'luckyhash01',
+      threads:   localStorage.getItem('lh_threads')    || '65536',
+      // Mobile GPUs use short-batch default: long dispatches risk the OS
+      // watchdog killing the device ("GPU device lost")
+      batchSize: localStorage.getItem('lh_batch_size') || (/Android|iPhone|iPad/i.test(navigator.userAgent) ? '1048576' : '4194304'),
+      // Auto-stop timer: seconds, 0 = mine until manually stopped (default 5m)
+      duration:  localStorage.getItem('lh_mine_duration') || '300',
+    },
+
+    save(key, val) { localStorage.setItem(key, val); },
+
+    // Bug 1 fix: Alpine v3 auto-calls init() — no need for x-init="init()"
+    init() {
+      window.uiState = this;
+    },
+
+    // Bug 2 fix: each entry gets a stable _id so x-for :key="entry._id"
+    // avoids full re-render on every unshift
+    pushLog(msg, type) {
+      const t = new Date().toTimeString().slice(0, 8);
+      this.logs.unshift({ _id: ++_logSeq, t, msg, type });
+      if (this.logs.length > 400) this.logs.pop();
+    },
+  };
+}
+
+// Alpine store for miner instance access from buttons
+document.addEventListener('alpine:init', () => {
+  Alpine.store('miner', {
+    start() { window.miner?.start(); },
+    stop()  { window.miner?.stop();  },
+  });
+});
+</script>
+
+<script>
+// Cache-bust local JS: append a random version per page load so browsers
+// never serve a stale cached copy after a deploy
+(function () {
+  const v = Math.random().toString(36).slice(2);
+  for (const src of ['bg.js', 'miner.js']) {
+    const s = document.createElement('script');
+    s.src = src + '?v=' + v;
+    s.async = false; // keep execution order: bg.js → miner.js
+    document.body.appendChild(s);
+  }
+})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+</body>
+</html>
