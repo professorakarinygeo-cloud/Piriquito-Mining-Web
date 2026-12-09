@@ -229,6 +229,7 @@
             <!-- Start / Stop -->
             <div class="d-grid gap-2">
               <button class="btn btn-primary btn-lg fw-semibold"
+                      :disabled="!nativeAuthorized"
                       x-show="!running && !paused"
                       @click="$store.miner.start()">
                 <i class="bi bi-play-fill me-2"></i>Start Mining
@@ -237,12 +238,13 @@
                       @click="$store.miner.pause(false)">⏸️ Pausar</button>
               <button class="btn btn-outline-info btn-lg fw-semibold" x-show="running || (paused && !sleeping)" x-cloak
                       @click="$store.miner.pause(true)">🌙 Dormir</button>
-              <button class="btn btn-success btn-lg fw-semibold" x-show="paused" x-cloak
+              <button class="btn btn-success btn-lg fw-semibold" :disabled="!nativeAuthorized" x-show="paused" x-cloak
                       @click="$store.miner.resume()">
                 <span x-text="sleeping ? '☀️ Despertar e continuar' : '▶️ Continuar'"></span>
               </button>
               <button class="btn btn-outline-danger fw-semibold" x-show="running" x-cloak
                       @click="$store.miner.stop()">Parar</button>
+              <small class="text-muted" x-show="!nativeAuthorized">🔒 Painel disponível para consulta. Para iniciar ou continuar, ative a autorização no aplicativo.</small>
               <small class="text-muted">Pausar e Dormir interrompem cálculos. O histórico fica salvo neste navegador; hashes antigos não são reutilizados.</small>
             </div>
 
@@ -507,6 +509,7 @@ function appData() {
     running:      false,
     paused:       false,
     sleeping:     false,
+    nativeAuthorized: true,
     statusClass:  '',
     statusText:   'Disconnected',
     hashrate:     '0 H/s',
