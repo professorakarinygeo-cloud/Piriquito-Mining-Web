@@ -785,8 +785,11 @@ class LuckyHashMiner {
   // Local counters, never reusable mining work.
   _saveProgress() {
     try {
+      const address = (this._historyAddress || '').trim();
+      if (!address || !this._ui || !this._historyAt) return;
       const elapsed = this.elapsedSeconds + (this.running ? Math.floor((Date.now() - this.startTime) / 1000) : 0);
-      const record = {v:1, address:(this._ui?.settings?.address || '').trim(), hashes:this.totalHashes, accepted:this.accepted, rejected:this.rejected, seconds:elapsed};
+      if (this.running) this._historyAt = Date.now();
+      const record = {v:2, address, hashes:this.totalHashes, accepted:this.accepted, rejected:this.rejected, seconds:elapsed, savedAt:this._historyAt};
       const raw = JSON.stringify(record);
       sessionStorage.setItem('piri_mining_checkpoint', raw);
       localStorage.setItem('piri_mining_checkpoint', raw);
@@ -794,21 +797,29 @@ class LuckyHashMiner {
   }
 
   _restoreProgress(address) {
-    if (this._restoredOnce) return;
-    this._restoredOnce = true;
+    address = (address || '').trim();
+    if (!address || this.running) return;
+    if (this._historyAddress === address && Date.now() - this._historyAt < 86400000) return;
+    this._historyAddress = address;
+    this._historyAt = 0;
+    this.totalHashes = this.accepted = this.rejected = this.elapsedSeconds = 0;
+    this.paused = this.sleeping = false;
     try {
-      const raw = sessionStorage.getItem('piri_mining_checkpoint') || localStorage.getItem('piri_mining_checkpoint');
-      if (!raw) return;
-      const x = JSON.parse(raw);
-      if (x.v !== 1 || x.address !== address) return;
-      if (![x.hashes,x.accepted,x.rejected,x.seconds].every(n => Number.isFinite(n) && n >= 0)) return;
-      this.totalHashes = x.hashes;
-      this.accepted = x.accepted;
-      this.rejected = x.rejected;
-      this.elapsedSeconds = x.seconds;
-      this._syncTotals();
-      this.log('💾 Histórico recuperado. Hashes antigos não são reutilizados.', 'success');
+      const raw = localStorage.getItem('piri_mining_checkpoint') || sessionStorage.getItem('piri_mining_checkpoint');
+      const x = raw ? JSON.parse(raw) : null;
+      if (x && x.address === address && (x.v === 1 || (x.v === 2 && Date.now() - x.savedAt < 86400000 && x.savedAt <= Date.now())) && [x.hashes,x.accepted,x.rejected,x.seconds].every(n => Number.isFinite(n) && n >= 0)) {
+        this.totalHashes = x.hashes;
+        this.accepted = x.accepted;
+        this.rejected = x.rejected;
+        this.elapsedSeconds = x.seconds;
+        this._historyAt = x.v === 1 ? Date.now() : x.savedAt;
+        this.paused = this.sleeping = true;
+        this._setStatus('', 'Dormindo 🌙');
+        this.log('💾 Histórico recuperado por até 24 horas. Nenhum cálculo iniciado.', 'success');
+        this._saveProgress();
+      }
     } catch {}
+    this._syncTotals();
   }
 
   _syncTotals() {
@@ -897,6 +908,7 @@ class LuckyHashMiner {
       this.log(`✅ CPU mining with ${this.cpu.numWorkers} threads`, 'success');
     }
 
+    this._historyAt = Date.now();
     this.running     = true;
     this._authorized = false;
     this.startTime   = Date.now();
