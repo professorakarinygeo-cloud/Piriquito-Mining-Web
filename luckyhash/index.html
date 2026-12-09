@@ -278,6 +278,11 @@
             <hr>
             <label for="piri-goal" class="form-label">Meta desejada (satoshis)</label>
             <input id="piri-goal" class="form-control" type="number" min="1" max="2100000000000000" step="1" x-model.number="piriGoal">
+            <div class="mt-3 border rounded p-2">
+              <div class="fw-semibold">Estimativa matemática (BTC)</div>
+              <strong class="font-mono text-break" x-text="(Math.max(0, Number(totalGH) || 0) * 1e9 / 1e21 * 3.125 / 600).toFixed(75).replace('.', ',') + ' BTC'"></strong>
+              <div class="small text-muted mt-1">Valor esperado teórico dos hashes acumulados, assumindo rede de 1 ZH/s, recompensa de 3,125 BTC por bloco e intervalo médio de 600 segundos. Sem taxas. Não é saldo, pagamento nem progresso garantido; a dificuldade real varia. Valores abaixo de 1 satoshi não são transferíveis na rede principal.</div>
+            </div>
             <div class="mt-3">BTC minerado confirmado: <strong>Não verificado</strong></div>
             <div>Progresso financeiro: <strong>Indisponível</strong></div>
             <progress class="w-100 mt-2" aria-label="Progresso financeiro desconhecido"></progress>
