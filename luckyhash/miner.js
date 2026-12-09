@@ -719,6 +719,16 @@ class LuckyHashMiner {
       else this._saveProgress();
     });
 
+    // Web users remain fully functional; native iOS explicitly grants permission
+    // only while the owner has authorized mining in the foreground.
+    this._nativeAllowed = window.piriquitoNativeAllowed !== false;
+    document.addEventListener('piriquito-native-authorization', (event) => {
+      this._nativeAllowed = !!event.detail;
+      if (!this._nativeAllowed && this.running) this.pause(true);
+      else if (!this._nativeAllowed) this._saveProgress();
+      this._syncNativeAuthorization();
+    });
+
     this._miningActive = false;
     this._jobChanged   = false;
     this._uptimeTmr    = null;
@@ -825,7 +835,16 @@ class LuckyHashMiner {
     this._saveProgress();
   }
 
+  _syncNativeAuthorization() {
+    const allowed = this._nativeAllowed !== false;
+    if (this._ui) this._ui.nativeAuthorized = allowed;
+  }
+
   async resume() {
+    if (!this._nativeAllowed) {
+      this.log('🔒 Autorize a mineração no aplicativo antes de continuar.', 'warn');
+      return;
+    }
     if (this.running || !this.paused) return;
     this.sleeping = false;
     this.paused = false;
@@ -837,6 +856,10 @@ class LuckyHashMiner {
 
   async start() {
     if (this.running) return;
+    if (!this._nativeAllowed) {
+      this.log('🔒 Autorize a mineração no aplicativo antes de iniciar.', 'warn');
+      return;
+    }
     const s      = this._ui?.settings || {};
     const url    = s.proxyUrl  || document.getElementById('proxy-url').value.trim();
     const addr   = s.address   || document.getElementById('btc-address').value.trim();
@@ -1351,6 +1374,15 @@ class LuckyHashMiner {
 const miner = new LuckyHashMiner();
 window.miner = miner;
 
+// The SwiftUI host may load while the page is still initializing. It calls
+// this function repeatedly as permission changes; false pauses but never erases
+// the counters, and true never starts mining on its own.
+window.piriquitoSetNativeAuthorization = function(allowed) {
+  window.piriquitoNativeAllowed = allowed === true;
+  document.dispatchEvent(new CustomEvent('piriquito-native-authorization', {detail: window.piriquitoNativeAllowed}));
+};
+
+
 // Log initial state after Alpine initialises uiState
 document.addEventListener('alpine:initialized', () => {
   if (!navigator.gpu) {
@@ -1362,6 +1394,8 @@ document.addEventListener('alpine:initialized', () => {
   }
 
   const savedAddr = localStorage.getItem('lh_btc_address');
+  // Reflect the host app's permission without hiding the checkpoint.
+  miner._syncNativeAuthorization();
   // Restore previous stats immediately, even if the user does not press Start.
   // Never auto-start after an app restart, for power, heat and consent safety.
   miner._restoreProgress(savedAddr || '');
