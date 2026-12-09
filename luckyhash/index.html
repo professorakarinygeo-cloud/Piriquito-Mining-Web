@@ -245,7 +245,7 @@
               <button class="btn btn-outline-danger fw-semibold" x-show="running" x-cloak
                       @click="$store.miner.stop()">Parar</button>
               <small class="text-muted" x-show="!nativeAuthorized">🔒 Painel disponível para consulta. Para iniciar ou continuar, ative a autorização no aplicativo.</small>
-              <small class="text-muted">Pausar e Dormir interrompem cálculos. O histórico fica salvo neste navegador; hashes antigos não são reutilizados.</small>
+              <small class="text-muted">Pausar e Dormir interrompem cálculos. O histórico fica salvo neste navegador por até 24 horas após a última mineração; hashes antigos não são reutilizados.</small>
             </div>
 
             <!-- Auto-stop countdown -->
@@ -301,7 +301,7 @@
                   <div x-show="walletResult.estimate">Estimativa matemática na última consulta (deste dispositivo, não saldo): <strong class="text-break" x-text="(walletResult.estimate || '').replace('.', ',') + ' BTC'"></strong></div>
                   <div class="small text-muted">Consulta salva por até 24 horas neste navegador. Clique em Verificar saldo para atualizar.</div>
                   <div>Transações confirmadas: <strong x-text="walletResult.count"></strong></div>
-                  <div class="small text-muted">Saldo de todas as origens, não necessariamente da mineração. Consultado em <span x-text="walletResult.time"></span>.</div>
+                  <div class="small text-muted">Última consulta salva por até 24 horas (não é saldo em tempo real). Saldo de todas as origens, não necessariamente da mineração. Consultado em <span x-text="walletResult.time"></span>.</div>
                   <a :href="'https://mempool.space/address/' + encodeURIComponent(walletResult.address)" target="_blank" rel="noopener noreferrer">Conferir na blockchain</a>
                 </div>
               </template>
@@ -623,6 +623,13 @@ function appData() {
     // Bug 1 fix: Alpine v3 auto-calls init() — no need for x-init="init()"
     init() {
       window.uiState = this;
+      try {
+        const x = JSON.parse(localStorage.getItem('piri_wallet_snapshot') || 'null');
+        if (x && typeof x.address === 'string' && Date.now() - x.savedAt < 86400000 && x.savedAt <= Date.now() && [x.confirmed,x.pending,x.received,x.count].every(Number.isSafeInteger)) {
+          this.walletAddress = x.address;
+          this.walletResult = x;
+        } else { localStorage.removeItem('piri_wallet_snapshot'); }
+      } catch {}
       try { this.walletAddress = localStorage.getItem("piri_wallet_last_address") || this.settings.address || ""; this.restoreWallet(); } catch (_) {}
       setInterval(() => { if (this.walletResult && Date.now() - this.walletResult.savedAt >= 86400000) this.restoreWallet(); }, 30000);
     },
