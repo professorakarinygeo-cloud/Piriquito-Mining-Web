@@ -706,6 +706,18 @@ class LuckyHashMiner {
     this.elapsedSeconds = 0;
     this._restoredOnce = false;
     this._saveTmr = null;
+    // Save before an app is suspended or a page is navigated away from.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        // Suspend hashing immediately in the background, then persist.
+        if (this.running) this.pause(true);
+        else this._saveProgress();
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      if (this.running) this.pause(true);
+      else this._saveProgress();
+    });
 
     this._miningActive = false;
     this._jobChanged   = false;
@@ -909,7 +921,7 @@ class LuckyHashMiner {
       }
     }, 1000);
     clearInterval(this._saveTmr);
-    this._saveTmr = setInterval(() => this._saveProgress(), 5000);
+    this._saveTmr = setInterval(() => this._saveProgress(), 2000);
 
     this._chartTmr = setInterval(() => {
       const hs = this._calcHS();
@@ -1350,6 +1362,9 @@ document.addEventListener('alpine:initialized', () => {
   }
 
   const savedAddr = localStorage.getItem('lh_btc_address');
+  // Restore previous stats immediately, even if the user does not press Start.
+  // Never auto-start after an app restart, for power, heat and consent safety.
+  miner._restoreProgress(savedAddr || '');
   if (savedAddr) miner.log(`💾 Wallet loaded: ${savedAddr.slice(0,12)}…`, 'success');
   miner.log('📋 Configure your wallet address and click Start Mining.', 'info');
 });
