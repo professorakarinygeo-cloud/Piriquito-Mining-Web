@@ -276,6 +276,20 @@
               <div class="col-6">Tempo restante da sessão<br><strong x-text="remainingTime || '—'"></strong></div>
             </div>
             <hr>
+            <section class="border rounded p-3 mb-3">
+              <h6>⏰ Despertador Piriquito</h6>
+              <label for="piri-alarm-time">Horário local</label>
+              <input id="piri-alarm-time" type="time" class="form-control" x-model="alarmTime">
+              <label for="piri-alarm-volume" class="mt-2">Volume: <span x-text="alarmVolume"></span>%</label>
+              <input id="piri-alarm-volume" type="range" class="form-range" min="0" max="100" x-model.number="alarmVolume">
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-primary btn-sm" @click="armAlarm()">Ativar despertador</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" @click="testAlarm()">Testar som</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" @click="cancelAlarm()">Desativar / silenciar</button>
+              </div>
+              <p class="small mt-2" role="status" x-text="alarmStatus"></p>
+              <p class="small text-muted">Funciona com o painel aberto e ativo. O iPhone pode suspender o alarme com a tela bloqueada ou aplicativo fechado. Não inicia mineração automaticamente.</p>
+            </section>
             <label for="piri-goal" class="form-label">Meta desejada (satoshis)</label>
             <input id="piri-goal" class="form-control" type="number" min="1" max="2100000000000000" step="1" x-model.number="piriGoal">
             <div class="mt-3 border rounded p-2">
@@ -534,6 +548,69 @@ function appData() {
 
   return {
     piriGoal:     100,
+    alarmTime: '07:00',
+    alarmVolume: 50,
+    alarmStatus: 'Desativado',
+    alarmAt: 0,
+    alarmTimer: null,
+    alarmAudio: null,
+    alarmTone: null,
+    async unlockAlarmAudio() {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) throw new Error('Áudio indisponível');
+      if (!this.alarmAudio) this.alarmAudio = new Audio();
+      await this.alarmAudio.resume();
+    },
+    playAlarm() {
+      const ctx = this.alarmAudio;
+      if (!ctx || ctx.state !== 'running') return false;
+      if (this.alarmTone) { try { this.alarmTone.stop(); } catch {} }
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      const t = ctx.currentTime;
+      osc.type = 'sine';
+      osc.frequency.value = 660;
+      gain.gain.value = 0;
+      for (let i = 0; i < 12; i++) {
+        gain.gain.setValueAtTime(0, t+i*0.5);
+        gain.gain.linearRampToValueAtTime(Math.min(1,Math.max(0,Number(this.alarmVolume)/100))*0.15,t+i*0.5+0.03);
+        gain.gain.linearRampToValueAtTime(0,t+i*0.5+0.3);
+      }
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t); osc.stop(t+6);
+      this.alarmTone = osc;
+      return true;
+    },
+    async testAlarm() {
+      try { await this.unlockAlarmAudio(); this.playAlarm(); }
+      catch { this.alarmStatus = 'Som indisponível neste navegador.'; }
+    },
+    async armAlarm() {
+      if (!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(this.alarmTime)) { this.alarmStatus = 'Escolha um horário válido.'; return; }
+      try { await this.unlockAlarmAudio(); }
+      catch { this.alarmStatus = 'Não foi possível ativar o áudio.'; return; }
+      const [h,m] = this.alarmTime.split(':').map(Number);
+      const d = new Date(); d.setHours(h,m,0,0);
+      if (d.getTime() <= Date.now()) d.setDate(d.getDate()+1);
+      this.alarmAt = d.getTime();
+      this.alarmStatus = 'Ativado para ' + d.toLocaleString('pt-BR');
+      try { localStorage.setItem('piri_alarm', JSON.stringify({at:this.alarmAt,time:this.alarmTime,volume:this.alarmVolume})); } catch {}
+      clearInterval(this.alarmTimer);
+      this.alarmTimer = setInterval(() => this.checkAlarm(), 1000);
+    },
+    checkAlarm() {
+      if (!this.alarmAt || Date.now() < this.alarmAt || document.hidden) return;
+      const played = this.playAlarm();
+      this.alarmAt = 0;
+      clearInterval(this.alarmTimer);
+      try { localStorage.removeItem('piri_alarm'); } catch {}
+      this.alarmStatus = played ? '⏰ Hora de despertar! Toque em Continuar quando quiser.' : '⏰ Horário atingido. Áudio suspenso; toque em Testar som.';
+    },
+    cancelAlarm() {
+      this.alarmAt = 0; clearInterval(this.alarmTimer);
+      if (this.alarmTone) { try { this.alarmTone.stop(); } catch {} }
+      try { localStorage.removeItem('piri_alarm'); } catch {}
+      this.alarmStatus = 'Desativado';
+    },
     walletAddress: '',
     walletBusy: false,
     walletError: '',
@@ -623,6 +700,14 @@ function appData() {
     // Bug 1 fix: Alpine v3 auto-calls init() — no need for x-init="init()"
     init() {
       window.uiState = this;
+      try {
+        const a = JSON.parse(localStorage.getItem('piri_alarm') || 'null');
+        if (a && Number.isFinite(a.at)) {
+          this.alarmTime = a.time; this.alarmVolume = a.volume; this.alarmAt = a.at;
+          this.alarmStatus = 'Horário salvo. Toque em Testar som para liberar o áudio.';
+          this.alarmTimer = setInterval(() => this.checkAlarm(), 1000);
+        }
+      } catch {}
       try {
         const x = JSON.parse(localStorage.getItem('piri_wallet_snapshot') || 'null');
         if (x && typeof x.address === 'string' && Date.now() - x.savedAt < 86400000 && x.savedAt <= Date.now() && [x.confirmed,x.pending,x.received,x.count].every(Number.isSafeInteger)) {
